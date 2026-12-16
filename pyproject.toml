@@ -17,6 +17,9 @@ dependencies = [
     "torchvision>=0.17",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
 [project.scripts]
 vpr-project = "main:main"
 
@@ -26,3 +29,8 @@ py-modules = ["download_datasets", "evaluation", "main", "parser", "training", "
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["datasets*", "models*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
