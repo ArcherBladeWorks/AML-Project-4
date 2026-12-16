@@ -29,6 +29,7 @@ from datasets.transforms import IMAGE_SUFFIXES  # noqa: E402
 
 GSV_TRAIN_DIR = Path("gsv_xs/train")
 EXAMPLE_FILENAMES = 3
+PRINTED_ZONES = 10
 
 
 def parse_args(argv=None):
@@ -57,6 +58,20 @@ def _utm_zones(paths):
         fields = path.name.split("@")
         zones[f"{fields[3]}{fields[4]}" if len(fields) > 4 else "unknown"] += 1
     return dict(sorted(zones.items()))
+
+
+def format_zones(zones, limit=PRINTED_ZONES):
+    """Return the ``limit`` most frequent zone values and the number of distinct values.
+
+    The JSON output keeps every value; only the printed summary is shortened.
+    """
+    ranked = sorted(zones.items(), key=lambda item: (-item[1], item[0]))
+    shown = ", ".join(f"{zone}: {count}" for zone, count in ranked[:limit])
+    if len(ranked) > limit:
+        shown += f", ... ({len(ranked)} distinct values in total)"
+    else:
+        shown += f" ({len(ranked)} distinct values)"
+    return shown
 
 
 def _city(place_id):
@@ -200,9 +215,10 @@ def print_summary(stats):
             f"{gsv['places_with_another_place_within_threshold']} "
             f"(min distance {gsv['min_distance_between_places_m']} m)"
         )
-        print(f"  UTM zones: {gsv['utm_zones']}")
+        print(f"  UTM zones: {format_zones(gsv['utm_zones'])}")
     for name, entry in stats["test_sets"].items():
-        print(f"{name}: {entry['database_images']} database images, UTM zones {entry['utm_zones']}")
+        print(f"{name}: {entry['database_images']} database images")
+        print(f"  UTM zones: {format_zones(entry['utm_zones'])}")
         for subset, values in entry["queries"].items():
             print(
                 f"  {subset}: {values['queries']} queries, "
