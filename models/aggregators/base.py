@@ -18,6 +18,8 @@ class Aggregator(torch.nn.Module):
     A subclass may also define ``init_from_features(features)``. Training calls
     it once, before the first epoch of a new run, with local features of
     training images: a float32 CPU tensor ``[N, C]``, not normalized.
+
+    ``epoch_stats`` may be overridden to log values of the layer.
     """
 
     def __init__(self, in_channels):
@@ -30,3 +32,12 @@ class Aggregator(torch.nn.Module):
 
     def forward(self, features):
         raise NotImplementedError(f"{type(self).__name__} must define forward")
+
+    def epoch_stats(self):
+        """Return numbers to log for the epoch, e.g. ``{"p": self.p.item()}``.
+
+        Training calls it once per epoch, after the last training step and
+        before the validation. A layer that accumulates values in ``forward``
+        should do it only when ``self.training`` is true and reset them here.
+        """
+        return {}

@@ -309,6 +309,42 @@ def test_aggregator_initialization_uses_training_images_once(fake_data, tmp_path
     assert len(calls) == 1
 
 
+class _CountingHead(_Head):
+    """Report the number of forward passes since the model was built."""
+
+    passes = 0
+
+    def forward(self, features):
+        self.passes += 1
+        return super().forward(features)
+
+    def epoch_stats(self):
+        return {"passes": self.passes, "scale": self.scale.mean().item()}
+
+
+def test_aggregator_stats_are_saved_at_every_epoch(fake_data, tmp_path, monkeypatch):
+    monkeypatch.setitem(AGGREGATORS, "counting", _CountingHead)
+    options = ["--aggregation", "counting"]
+    # One epoch per run: the resumed run starts counting from zero again.
+    main(_train_args(fake_data[0], tmp_path, *options, "--epochs", "1"))
+    resume = ["--resume", str(tmp_path / "last.pt")]
+    main(_train_args(fake_data[0], tmp_path, *options, "--epochs", "2", *resume))
+    history = _read(tmp_path / "training_history.json")["history"]
+    assert [entry["epoch"] for entry in history] == [1, 2]
+    for entry in history:
+        assert set(entry["aggregator_stats"]) == {"passes", "scale"}
+        # The passes of the validation are not included.
+        assert entry["aggregator_stats"]["passes"] == STEPS_PER_EPOCH
+        assert math.isfinite(entry["aggregator_stats"]["scale"])
+
+
+def test_aggregator_without_stats_leaves_the_history_unchanged(fake_data, tmp_path, capsys):
+    assert AGGREGATORS["gap"](8).epoch_stats() == {}
+    main(_train_args(fake_data[0], tmp_path, "--epochs", "1"))
+    assert "aggregator_stats" not in _read(tmp_path / "training_history.json")["history"][0]
+    assert "Aggregator:" not in capsys.readouterr().out
+
+
 def test_validation_reports_excluded_queries(fake_data, tmp_path, capsys):
     """Images of the scattered place have no positive, in validation as in the test sets."""
     data_root, manifest = fake_data

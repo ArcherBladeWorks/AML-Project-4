@@ -298,6 +298,10 @@ def train(args, device):
     for epoch in range(start_epoch, args.epochs + 1):
         entry = {"epoch": epoch}
         entry.update(train_epoch(model, loader, optimizer, scheduler, scaler, device, args))
+        # Read before the validation, whose images also go through the layer.
+        aggregator_stats = model.aggregator.epoch_stats()
+        if aggregator_stats:
+            entry["aggregator_stats"] = {k: float(v) for k, v in aggregator_stats.items()}
         validation_start = time.perf_counter()
         metrics = evaluate_validation(model, places, split.validation_ids, device, args)
         entry["validation_seconds"] = round(time.perf_counter() - validation_start, 2)
@@ -329,6 +333,8 @@ def train(args, device):
             f"peak GPU memory {entry['peak_gpu_memory_mb']} MB"
         )
         print("Training pairs: " + ", ".join(f"{k}={v}" for k, v in entry["training_pairs"].items()))
+        if aggregator_stats:
+            print("Aggregator: " + ", ".join(f"{k}={v:.4g}" for k, v in aggregator_stats.items()))
         print(f"Validation: {format_metrics(metrics)}{' [best]' if improved else ''}")
 
         state = {

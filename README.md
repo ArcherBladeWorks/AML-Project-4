@@ -82,7 +82,9 @@ An aggregation is a subclass of
 - `forward(features)`: from `[B, C, H, W]` to `[B, D]`. The model applies the
   final L2 normalization;
 - `init_from_features(features)`, optional: called once before the first
-  epoch with `[N, C]` local features of training images.
+  epoch with `[N, C]` local features of training images;
+- `epoch_stats()`, optional: dictionary of numbers saved at every epoch under
+  `aggregator_stats` in `training_history.json`.
 
 The class is then added to `AGGREGATORS` in
 [`models/aggregators/__init__.py`](./models/aggregators/__init__.py).
