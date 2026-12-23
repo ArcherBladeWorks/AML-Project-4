@@ -95,7 +95,7 @@ def parse_args(argv=None):
         "--similarity-margin",
         type=float,
         default=0.5,
-        help="negative-pair cosine-similarity margin",
+        help="cosine similarity above which images of different places are pushed apart",
     )
 
     evaluation = parser.add_argument_group("evaluation")

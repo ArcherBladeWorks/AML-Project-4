@@ -26,7 +26,7 @@ TIMING_KEYS = (
 EPOCHS = 2
 STEPS_PER_EPOCH = 3
 
-pytestmark = pytest.mark.usefixtures("offline_weights", "substitute_loss")
+pytestmark = pytest.mark.usefixtures("offline_weights")
 
 
 def _train_args(data_root, output_dir, *extra):
@@ -112,7 +112,11 @@ def test_train_resume_evaluate(aggregation, fake_data, tmp_path, monkeypatch):
     history = _read(full_run / "training_history.json")
     assert [entry["epoch"] for entry in history["history"]] == [1, 2]
     for entry in history["history"]:
-        assert math.isfinite(entry["mean_train_loss"])
+        assert math.isfinite(entry["mean_train_loss"]) and entry["mean_train_loss"] > 0
+        pairs = entry["training_pairs"]
+        assert -1 <= pairs["different_places_similarity"] <= 1
+        assert -1 <= pairs["same_place_similarity"] <= 1
+        assert 0 <= pairs["different_places_above_margin"] <= 1
         assert entry["steps"] == STEPS_PER_EPOCH
         assert set(TIMING_KEYS) < set(entry)
         recalls = [entry["validation"][key] for key in RECALL_KEYS]

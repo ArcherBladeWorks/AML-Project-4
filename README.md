@@ -5,9 +5,8 @@ fine-tuned on GSV-XS, followed by an aggregation layer (GAP, GeM, NetVLAD or
 SALAD), and evaluated on SF-XS, Tokyo-XS and SVOX.
 
 > [!NOTE]
-> Not implemented yet: [`contrastive_loss`](./utils.py), required for
-> training, and the GeM, NetVLAD and SALAD aggregations. They raise
-> `NotImplementedError`. The evaluation without fine-tuning works.
+> The GeM, NetVLAD and SALAD aggregations are not implemented yet and raise
+> `NotImplementedError`. Training and evaluation work with GAP.
 
 ## Setup
 
@@ -108,8 +107,21 @@ default values.
 | `--lr-backbone`, `--lr-head` | learning rates of the backbone and of the aggregation layer |
 | `--scheduler {none,cosine}`, `--warmup-steps` | constant rate, or cosine decay to zero after a linear warmup |
 | `--augmentation {none,randaugment}` | training augmentation |
+| `--similarity-margin` | margin of the contrastive loss |
 | `--batch-size`, `--images-per-place` | places per batch and images of each place |
 | `--steps-per-epoch` | maximum steps of an epoch, which also ends when every training place was used |
+
+### Loss
+
+[`contrastive_loss`](./utils.py) uses the cosine similarity `s` of every pair of
+images in the batch: `1 - s` for two images of the same place,
+`max(0, s - margin)` for two different places. The two terms are averaged
+separately over their non-zero values and added.
+
+Since the average covers only the non-zero values, the loss alone does not show
+how many pairs still contribute. `training_history.json` therefore also reports,
+under `training_pairs`, the mean similarity of the two kinds of pairs and the
+fraction of pairs of different places above the margin.
 
 ### GSV-XS split and validation
 
@@ -131,7 +143,7 @@ by the earlier epoch.
 ### Output and resuming
 
 Every epoch writes `last.pt`, `best.pt` when the validation improves, and
-`training_history.json` with loss, steps, speed, learning rates, durations,
+`training_history.json` with loss, pair similarities, steps, speed, learning rates, durations,
 peak GPU memory and validation recall.
 
 A run continues from `last.pt` with the same settings:

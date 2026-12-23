@@ -16,9 +16,11 @@ from models import VPRModel
 from utils import (
     contrastive_loss,
     load_checkpoint,
+    pair_statistics,
     restore_rng_state,
     rng_state,
     save_checkpoint,
+    summarize_pairs,
     write_json,
 )
 
@@ -165,9 +167,9 @@ def check_resume(checkpoint, model_config, training_config):
 
 
 def train_epoch(model, loader, optimizer, scheduler, scaler, device, args):
-    """Run one epoch and return its loss, speed and learning rates."""
+    """Run one epoch and return its loss, pair similarities, speed and learning rates."""
     model.train()
-    loss_total, steps = 0.0, 0
+    loss_total, pair_totals, steps = 0.0, 0.0, 0
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
@@ -189,6 +191,7 @@ def train_epoch(model, loader, optimizer, scheduler, scaler, device, args):
         learning_rates = {group["name"]: group["lr"] for group in optimizer.param_groups}
         if scheduler is not None:
             scheduler.step()
+        pair_totals += pair_statistics(descriptors, labels, args.similarity_margin)
         loss_total += loss.item()
         steps += 1
         if steps >= args.steps_per_epoch:
@@ -196,6 +199,7 @@ def train_epoch(model, loader, optimizer, scheduler, scaler, device, args):
     seconds = time.perf_counter() - start
     return {
         "mean_train_loss": loss_total / steps,
+        "training_pairs": summarize_pairs(pair_totals),
         "steps": steps,
         "learning_rates": learning_rates,
         "train_seconds": round(seconds, 2),
@@ -324,6 +328,7 @@ def train(args, device):
             f"validation {entry['validation_seconds']:.0f} s, lr {rates}, "
             f"peak GPU memory {entry['peak_gpu_memory_mb']} MB"
         )
+        print("Training pairs: " + ", ".join(f"{k}={v}" for k, v in entry["training_pairs"].items()))
         print(f"Validation: {format_metrics(metrics)}{' [best]' if improved else ''}")
 
         state = {

@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7.0"]
+test = ["pytest>=7.0", "pytorch-metric-learning>=2.0"]
 
 [project.scripts]
 vpr-project = "main:main"
