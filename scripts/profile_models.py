@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-# Reference database sizes from D1 (dataset_stats.json on full archives).
+# Reference database sizes from full test archives.
 DEFAULT_DB_SIZES: dict[str, int] = {
     "sf_xs": 27191,
     "tokyo_xs": 12771,
@@ -422,7 +422,7 @@ def profile_model(
 
 
 def format_cost_table_markdown(profiles: list[dict[str, Any]]) -> str:
-    """Format a Markdown table of model costs suitable for docs/RESULTS.md."""
+    """Format a Markdown table of model costs."""
     headers = [
         "Model",
         "Total Params",
