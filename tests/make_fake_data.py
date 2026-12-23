@@ -39,6 +39,19 @@ GSV_CITIES = (
 ELIGIBLE_PLACES_PER_CITY = 10
 # Places below MIN_IMAGES_PER_PLACE, discarded by the default training filter.
 SMALL_PLACES = (("Rome", 2), ("Milan", 3), ("Paris", 3))
+# Eligible places at fixed positions: (label, city, easting, northing, image spread).
+# "chain" and "pair" hold places linked by images within 25 m; "other_zone" has the
+# coordinates of the chain in a different UTM zone; the images of "scattered" are
+# too far apart to be positives of each other.
+SPECIAL_PLACES = (
+    ("chain", "Rome", 291000.0, 4645000.0, 0.0),
+    ("chain", "Rome", 291022.0, 4645000.0, 0.0),
+    ("chain", "Rome", 291044.0, 4645000.0, 0.0),
+    ("other_zone", "Milan", 291000.0, 4645000.0, 0.0),
+    ("pair", "Paris", 452000.0, 5416000.0, 0.0),
+    ("pair", "Paris", 452020.0, 5416000.0, 0.0),
+    ("scattered", "Madrid", 440000.0, 4479000.0, 100.0),
+)
 PLACE_SPACING_M = 300.0
 IMAGE_JITTER_M = 8.0
 
@@ -90,27 +103,35 @@ def _make_gsv(root, rng):
     plan = []
     for city in GSV_CITIES:
         for _ in range(ELIGIBLE_PLACES_PER_CITY):
-            plan.append((city, int(rng.integers(4, 7))))
+            plan.append((city, int(rng.integers(4, 7)), None))
     cities_by_name = {city[0]: city for city in GSV_CITIES}
     for city_name, count in SMALL_PLACES:
-        plan.append((cities_by_name[city_name], count))
+        plan.append((cities_by_name[city_name], count, None))
+    for special in SPECIAL_PLACES:
+        plan.append((cities_by_name[special[1]], 4, special))
 
     per_city_index = {city[0]: 0 for city in GSV_CITIES}
     places = {}
     centroids = {}
-    for place_number, ((name, zone, letter, east0, north0, lat0, lon0), count) in enumerate(
-        plan, start=1
-    ):
+    special_places = {}
+    for place_number, (city, count, special) in enumerate(plan, start=1):
+        name, zone, letter, east0, north0, lat0, lon0 = city
         index = per_city_index[name]
         per_city_index[name] += 1
         center = np.array(
             [east0 + (index % 5) * PLACE_SPACING_M, north0 + (index // 5) * PLACE_SPACING_M]
         )
         place_id = f"{place_number:04d}_{name}"
+        spread = 0.0
+        if special is not None:
+            label, _, east, north, spread = special
+            center = np.array([east, north])
+            special_places.setdefault(label, []).append(place_id)
         places[place_id] = count
         place_xy = []
-        for _ in range(count):
-            east, north = np.round(center + _jitter(rng, IMAGE_JITTER_M), 2)
+        for image_index in range(count):
+            offset = np.array([image_index * spread, 0.0])
+            east, north = np.round(center + offset + _jitter(rng, IMAGE_JITTER_M), 2)
             place_xy.append((east, north))
             image_name = filename(
                 east, north, zone, letter,
@@ -147,6 +168,7 @@ def _make_gsv(root, rng):
         "places_with_another_place_within_threshold": int(
             (centroid_distances.min(axis=1) <= POSITIVE_DIST_THRESHOLD).sum()
         ),
+        "special_places": special_places,
     }
 
 

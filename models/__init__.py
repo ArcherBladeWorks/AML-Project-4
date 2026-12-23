@@ -1,5 +1,6 @@
 """Model definitions for the VPR experiments."""
 
-from models.resnet import ResNetDescriptor
+from models.aggregators import AGGREGATORS, Aggregator
+from models.vpr_model import VPRModel
 
-__all__ = ["ResNetDescriptor"]
+__all__ = ["AGGREGATORS", "Aggregator", "VPRModel"]

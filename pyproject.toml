@@ -13,12 +13,13 @@ dependencies = [
     "numpy>=1.24",
     "Pillow>=9.5",
     "scikit-learn>=1.2",
-    "torch>=2.2",
-    "torchvision>=0.17",
+    "scipy>=1.9",
+    "torch>=2.3",
+    "torchvision>=0.18",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7.0"]
+test = ["pytest>=7.0", "pytorch-metric-learning>=2.0"]
 
 [project.scripts]
 vpr-project = "main:main"
