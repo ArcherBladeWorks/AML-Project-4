@@ -98,8 +98,8 @@ def gsv_stats(data_root, min_images_per_place, threshold):
         city["images"] += len(place_paths)
         city["eligible_places"] += int(place_id in eligible)
 
-    # Distinct places whose centroids lie within the positive threshold: such
-    # pairs can end up on both sides of the place-disjoint split.
+    # Distinct places whose centroids lie within the positive threshold: they
+    # show the same scene, so a split by place ID alone would not separate them.
     centroids = np.array(
         [coordinates_from_paths(place_paths).mean(axis=0) for place_paths in places.values()]
     )

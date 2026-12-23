@@ -35,10 +35,15 @@ def coordinates_from_paths(paths):
     return np.asarray(coordinates, dtype=np.float64)
 
 
-def benchmark_sets(data_root):
+# Values of --eval-datasets and the names used in the results.
+BENCHMARKS = {"sf_xs": "SF-XS", "tokyo_xs": "Tokyo-XS", "svox": "SVOX"}
+
+
+def benchmark_sets(data_root, names=tuple(BENCHMARKS)):
+    selected = {BENCHMARKS[name] for name in names}
     root = Path(data_root)
     svox_root = root / "svox/images/test"
-    return [
+    benchmarks = [
         (
             "SF-XS",
             root / "sf_xs/test/database",
@@ -61,3 +66,4 @@ def benchmark_sets(data_root):
             ],
         ),
     ]
+    return [benchmark for benchmark in benchmarks if benchmark[0] in selected]

@@ -3,7 +3,8 @@
 Datasets are stored once as zip archives on Google Drive and extracted to the
 local disk of the runtime at every session, so images are never read from
 Drive. Run outputs (checkpoints, logs and environment records) are written to
-Drive, under ``<base_dir>/runs/<aggregation>/<run_name>``.
+Drive, under ``<base_dir>/runs/<aggregation>/<run_name>``; the results of the
+network without fine-tuning go to ``<base_dir>/runs/pretrained/gap_<crop>``.
 """
 
 import datetime
@@ -33,13 +34,11 @@ EXPECTED_FOLDERS = {
     "svox": ("svox/images/test/gallery",)
     + tuple(f"svox/images/test/queries_{condition}" for condition in SVOX_CONDITIONS),
 }
-EVALUATION_FOLDERS = tuple(
-    folder
-    for name in ("sf_xs", "tokyo_xs", "svox")
-    for folder in EXPECTED_FOLDERS[name]
-)
 # Arguments set by this module; passing them through extra_args is an error.
-MANAGED_ARGS = ("--mode", "--output-dir", "--resume", "--checkpoint", "--train-dir", "--data-root")
+MANAGED_ARGS = (
+    "--mode", "--output-dir", "--resume", "--checkpoint", "--train-dir", "--data-root",
+    "--aggregation", "--eval-pretrained",
+)
 RUN_NAME_PATTERN = re.compile(
     r"^(?P<aggregation>[a-z]+)_(?P<strategy>[A-Za-z0-9.+-]+)_"
     r"(?P<description>[A-Za-z0-9.+_-]+)_s(?P<seed>\d+)$"
@@ -172,16 +171,9 @@ def train(base_dir, aggregation, run_name, extra_args="", data_dir=DEFAULT_DATA_
         "--train-dir", str(data_dir / "gsv_xs/train"),
         "--data-root", str(data_dir),
         "--output-dir", str(run_dir),
+        "--aggregation", aggregation,
+        *extra,
     ]
-    if _main_supports_aggregation():
-        cli += ["--aggregation", aggregation]
-    elif aggregation != "gem":
-        raise RuntimeError(
-            "main.py does not expose --aggregation yet and always trains GeM; "
-            "only 'gem' runs are valid with this version of the code."
-        )
-    cli += _default_args(extra, backbone=True)
-    cli += extra
 
     last_checkpoint = run_dir / "last.pt"
     if last_checkpoint.is_file():
@@ -196,7 +188,8 @@ def train(base_dir, aggregation, run_name, extra_args="", data_dir=DEFAULT_DATA_
         if completed is not None and completed >= resolved["epochs"]:
             print(
                 f"{run_name} has already completed {completed} epochs; "
-                "set --epochs to a larger total to continue training."
+                "set --epochs to a larger total to continue training "
+                "(only possible with --scheduler none)."
             )
             return
         print(f"Resuming from {last_checkpoint} (completed epochs: {completed})")
@@ -218,9 +211,6 @@ def evaluate(base_dir, checkpoint, extra_args="", data_dir=DEFAULT_DATA_DIR):
         checkpoint = Path(base_dir) / "runs" / checkpoint
     if not checkpoint.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {checkpoint}")
-    data_dir = Path(data_dir)
-    _require_folders(data_dir, EVALUATION_FOLDERS)
-    extra = _split_extra_args(extra_args)
     run_dir = checkpoint.parent
 
     cli = [
@@ -228,10 +218,38 @@ def evaluate(base_dir, checkpoint, extra_args="", data_dir=DEFAULT_DATA_DIR):
         "--data-root", str(data_dir),
         "--checkpoint", str(checkpoint),
         "--output-dir", str(run_dir),
+        *_split_extra_args(extra_args),
     ]
-    cli += _default_args(extra, backbone=False)
-    cli += extra
+    _launch_evaluation(run_dir, cli, data_dir)
+
+
+def evaluate_pretrained(base_dir, crop_layer="conv5", extra_args="", data_dir=DEFAULT_DATA_DIR):
+    """Evaluate ImageNet ResNet18 + GAP without fine-tuning.
+
+    ``crop_layer`` is ``conv5`` (final convolutional feature map, 512-d),
+    ``conv4`` (256-d) or ``both``.
+    """
+    if crop_layer not in ("conv4", "conv5", "both"):
+        raise ValueError(f"The crop layer must be conv4, conv5 or both, got {crop_layer!r}")
+    output_dir = Path(base_dir) / "runs" / "pretrained"
+    for crop in ("conv4", "conv5") if crop_layer == "both" else (crop_layer,):
+        cli = [
+            "--mode", "evaluate",
+            "--data-root", str(data_dir),
+            "--eval-pretrained", crop,
+            "--output-dir", str(output_dir),
+            *_split_extra_args(extra_args),
+        ]
+        # main.py appends gap_<crop> to the output directory.
+        _launch_evaluation(output_dir / f"gap_{crop}", cli, data_dir)
+
+
+def _launch_evaluation(run_dir, cli, data_dir):
     resolved = _resolve_args(cli)
+    _require_folders(
+        Path(data_dir),
+        [folder for name in resolved["eval_datasets"] for folder in EXPECTED_FOLDERS[name]],
+    )
     _launch(run_dir, "evaluate", cli, resolved, "eval.log")
     print(f"Results saved to {run_dir / 'results.json'}")
 
@@ -262,26 +280,11 @@ def _split_extra_args(extra_args):
     return extra
 
 
-def _has_flag(args, flag):
-    return any(token == flag or token.startswith(flag + "=") for token in args)
-
-
-def _default_args(extra, backbone):
-    defaults = []
-    if backbone and not _has_flag(extra, "--backbone"):
-        defaults += ["--backbone", "resnet18"]
-    if not _has_flag(extra, "--num-workers"):
-        defaults += ["--num-workers", str(os.cpu_count() or 2)]
-    return defaults
-
-
 _RESOLVE_CODE = (
     "import json, sys\n"
     "sys.argv[0] = 'main.py'\n"
     "from parser import parse_args\n"
-    "args = vars(parse_args(sys.argv[1:]))\n"
-    "print(json.dumps({key: value if isinstance(value, (bool, int, float, type(None))) "
-    "else str(value) for key, value in args.items()}))\n"
+    "print(json.dumps(vars(parse_args(sys.argv[1:])), default=str))\n"
 )
 
 
@@ -297,16 +300,6 @@ def _resolve_args(cli):
         message = result.stderr.strip().splitlines()
         raise ValueError(message[-1] if message else "Invalid arguments for main.py")
     return json.loads(result.stdout)
-
-
-def _main_supports_aggregation():
-    try:
-        _resolve_args(["--mode", "train", "--aggregation", "gem"])
-    except ValueError as error:
-        if "unrecognized arguments" in str(error):
-            return False
-        raise
-    return True
 
 
 def _completed_epochs(run_dir):

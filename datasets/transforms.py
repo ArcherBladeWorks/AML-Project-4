@@ -8,12 +8,20 @@ IMAGE_SIZE = (224, 224)
 MEAN = (0.485, 0.456, 0.406)
 STD = (0.229, 0.224, 0.225)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
+AUGMENTATIONS = ("none", "randaugment")
 
 
-def make_transform(training=False):
+def make_transform(augmentation="none"):
+    """Resize to 224x224 (the aspect ratio is not kept), augment and normalize."""
+    if augmentation not in AUGMENTATIONS:
+        raise ValueError(f"Unsupported augmentation: {augmentation}")
     steps = [transforms.Resize(IMAGE_SIZE, antialias=True)]
-    if training:
-        steps.append(transforms.RandAugment(num_ops=3))
+    if augmentation == "randaugment":
+        steps.append(
+            transforms.RandAugment(
+                num_ops=3, interpolation=transforms.InterpolationMode.BILINEAR
+            )
+        )
     steps.extend((transforms.ToTensor(), transforms.Normalize(MEAN, STD)))
     return transforms.Compose(steps)
 
