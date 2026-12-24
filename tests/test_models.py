@@ -80,7 +80,7 @@ def test_descriptors_are_float32_under_autocast():
         assert model(torch.randn(2, 3, 64, 64)).dtype == torch.float32
 
 
-@pytest.mark.parametrize("name", [n for n in AGGREGATORS if n != "gap"])
+@pytest.mark.parametrize("name", [n for n in AGGREGATORS if n not in {"gap", "gem"}])
 def test_placeholders_say_that_they_are_not_implemented(name):
     try:
         model = VPRModel(aggregation=name)
