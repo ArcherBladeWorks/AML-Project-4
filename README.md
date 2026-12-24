@@ -202,6 +202,41 @@ according to the UTM coordinates in the filenames.
 | `all_queries` | recall over all queries; those without positives count as errors |
 | `queries_evaluated`, `queries_without_positives` | number of queries included and excluded |
 
+## Tables and figures
+
+Three scripts turn the outputs of the runs into material for a paper. They
+accept paths or quoted glob patterns and write to `artifacts/` by default;
+`--help` lists all the options.
+
+```bash
+# Recall table in Markdown and LaTeX (booktabs)
+python scripts/make_tables.py "artifacts/pretrained/*/results.json" \
+  "artifacts/final/*/results.json" --output-dir artifacts/tables
+
+# Loss, validation R@1 and pair similarities for each epoch
+python scripts/plot_history.py "artifacts/final/*/training_history.json" \
+  --output artifacts/figures/training
+
+# Queries and first five retrieved images, for one or two models
+python scripts/qualitative.py --checkpoint artifacts/gap-run/best.pt \
+  --compare artifacts/salad-run/best.pt \
+  --dataset svox --condition night --output artifacts/figures/night
+```
+
+- **`make_tables.py`** uses the recall over the queries with at least one
+  positive; `--all-queries` uses all of them. `--include-conv4` adds the
+  network without fine-tuning cropped at `conv4`. Several files of one method
+  are reported as mean and sample standard deviation: they must be runs that
+  differ only in the seed, which is checked in the `training_history.json`
+  next to each `results.json`.
+- **`plot_history.py`** names each curve after its method. Runs of the same
+  method with different settings need `--labels`, one name per file.
+- **`qualitative.py`** draws the queries at random with a fixed `--seed`,
+  among those with at least one positive. A green border marks an image within
+  25 m of the query, a red one an image farther away. With `--compare` the
+  queries are those that only one of the two models gets right at rank 1. The
+  selected queries and the counts are saved in a JSON file.
+
 ## Tests
 
 ```bash
